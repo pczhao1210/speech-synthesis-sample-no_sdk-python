@@ -1,0 +1,5 @@
+websocket-client>=1.6.0
+PyYAML>=6.0
+requests>=2.31.0
+click>=8.1.7
+loguru>=0.7.2

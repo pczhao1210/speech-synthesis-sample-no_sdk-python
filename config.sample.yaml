@@ -1,0 +1,40 @@
+# Azure Speech WebSocket TTS config (sample)
+
+region: "japaneast"
+subscription_key: ""  # 填入你的订阅密钥或留空
+auth_token: ""          # 可选 Bearer token；若填写将优先于 subscription_key
+
+voice: "ja-JP-NanamiNeural"
+input_language: "ja-JP"
+output_language: "ja-JP"
+# 常用输出格式：
+# - MP3：audio-48khz-96kbitrate-mono-mp3（有损，带宽低，流式播放推荐）
+# - PCM/WAV：riff-24khz-16bit-mono-pcm（无损，带 WAV 头，保存 .wav 推荐）
+output_format: "audio-48khz-96kbitrate-mono-mp3"
+
+endpoint_override: ""  # 留空使用默认区域 WS；如需自定义请填写完整 wss URL
+
+playback: "stream"  # stream: ffplay 边收边播；file: 仅保存
+save_path: ""       # 需保存时填写文件路径；为空则不保存
+
+callbacks:
+  wordBoundary: false
+  bookmark: false
+  viseme: false
+
+examples:
+  ja-JP:
+    voice: "ja-JP-NanamiNeural"
+    text: "こんにちは、これは日本語の音声合成デモです。"
+  en-US:
+    voice: "en-US-AriaNeural"
+    text: "Hello, this is a WebSocket TTS demo."
+  zh-CN:
+    voice: "zh-CN-XiaoxiaoNeural"
+    text: "你好，这是一个语音合成示例。"
+  ko-KR:
+    voice: "ko-KR-SunHiNeural"
+    text: "안녕하세요, 이것은 TTS 데모입니다."
+  es-ES:
+    voice: "es-ES-ElviraNeural"
+    text: "Hola, esta es una demostración de TTS."
