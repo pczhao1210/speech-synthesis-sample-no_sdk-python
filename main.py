@@ -21,8 +21,13 @@ def load_config(path: Path) -> Dict:
         return yaml.safe_load(f) or {}
 
 
+def passthrough_output_format(val: str) -> str:
+    """不做规范化，原样透传（空则使用默认 mp3）。"""
+    return val or "audio-24khz-48kbitrate-mono-mp3"
+
+
 def build_auth_headers(cfg: Dict) -> Tuple[Dict[str, str], Optional[str]]:
-    headers = {"User-Agent": "custom-ws-tts"}
+    headers = {"User-Agent": "custom-ws-tts", "Origin": "https://speech.platform.bing.com"}
     token_used = None
     if cfg.get("auth_token"):
         token_used = cfg["auth_token"].strip()
@@ -36,6 +41,7 @@ def build_auth_headers(cfg: Dict) -> Tuple[Dict[str, str], Optional[str]]:
 
 
 def synth_config_body(cfg: Dict) -> str:
+    output_format = passthrough_output_format(cfg.get("output_format", "audio-24khz-48kbitrate-mono-mp3"))
     metadata = {
         "sentenceBoundaryEnabled": False,
         "wordBoundaryEnabled": bool(cfg.get("callbacks", {}).get("wordBoundary", False)),
@@ -48,7 +54,7 @@ def synth_config_body(cfg: Dict) -> str:
         "synthesis": {
             "audio": {
                 "metadataoptions": metadata,
-                "outputFormat": cfg.get("output_format", "audio-24khz-48kbitrate-mono-mp3"),
+                "outputFormat": output_format,
             }
         },
     }
@@ -167,7 +173,9 @@ class TtsClient:
         self.conn_id = uuid.uuid4().hex
         self.headers, _ = build_auth_headers(cfg)
         self.ws_url = build_ws_url(cfg, self.conn_id)
-        self.output_format = cfg.get("output_format", "riff-24khz-16bit-mono-pcm")
+        self.output_format = passthrough_output_format(cfg.get("output_format", "riff-24khz-16bit-mono-pcm"))
+        ws_subproto = cfg.get("ws_subprotocol")
+        self.subprotocols = [ws_subproto] if ws_subproto else None
         self.ffplay_proc: Optional[subprocess.Popen] = None
         self.audio_file = None
         self.actual_content_type: Optional[str] = None
@@ -179,7 +187,7 @@ class TtsClient:
             f"Path: speech.config\r\n"
             f"X-RequestId: {self.req_id}\r\n"
             f"X-Timestamp: {now_iso()}\r\n"
-            f"X-Microsoft-OutputFormat: {self.cfg.get('output_format', 'audio-24khz-48kbitrate-mono-mp3')}\r\n"
+            f"X-Microsoft-OutputFormat: {self.output_format}\r\n"
             f"Content-Type: application/json\r\n\r\n"
             f"{speech_cfg}"
         )
@@ -191,7 +199,7 @@ class TtsClient:
             f"Path: ssml\r\n"
             f"X-RequestId: {self.req_id}\r\n"
             f"X-Timestamp: {now_iso()}\r\n"
-            f"X-Microsoft-OutputFormat: {self.cfg.get('output_format', 'audio-24khz-48kbitrate-mono-mp3')}\r\n"
+            f"X-Microsoft-OutputFormat: {self.output_format}\r\n"
             f"Content-Type: application/ssml+xml\r\n\r\n"
             f"{ssml}"
         )
@@ -315,15 +323,21 @@ class TtsClient:
             self.audio_file = self.save_path.open("wb")
             logger.info("Saving audio to {}", self.save_path)
 
-        ws = websocket.WebSocketApp(
-            self.ws_url,
-            header=[f"{k}: {v}" for k, v in self.headers.items()],
-            on_open=self._on_open,
-            on_message=self._on_message,
-            on_data=self._on_data,
-            on_error=self._on_error,
-            on_close=self._on_close,
-        )
+        if self.debug:
+            websocket.enableTrace(True)
+
+        ws_kwargs = {
+            "header": [f"{k}: {v}" for k, v in self.headers.items()],
+            "on_open": self._on_open,
+            "on_message": self._on_message,
+            "on_data": self._on_data,
+            "on_error": self._on_error,
+            "on_close": self._on_close,
+        }
+        if self.subprotocols:
+            ws_kwargs["subprotocols"] = self.subprotocols
+
+        ws = websocket.WebSocketApp(self.ws_url, **ws_kwargs)
 
         sslopt = {"cert_reqs": ssl.CERT_NONE}
         logger.info("Connecting to {}", self.ws_url)

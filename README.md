@@ -44,6 +44,7 @@
 - 鉴权：`auth_token`（优先）或 `subscription_key`（填其一）。
 - 语音/语言：`voice`、`input_language`、`output_language`（默认日语），多语种示例已在文件底部注释。
 - 输出格式：默认 `audio-24khz-48kbitrate-mono-mp3`（带宽低、音质足够）。
+   - 可接受 REST 格式或 SDK 枚举名，现已原样透传给服务端（不做规范化）。
 - 回调开关：`callbacks.wordBoundary/bookmark/viseme` 默认 false，需要对齐/书签/口型再开启。
 - 播放/保存：`playback`（stream/file）和 `save_path` 可控，CLI 参数优先。
 
@@ -58,3 +59,20 @@
 - 鉴权错误：检查 `subscription_key` 或 `auth_token` 是否有效、区域是否匹配。
 - 无音频输出：确认文本非空，网络可达，或尝试 `--debug` 查看路径事件。
 - 无声卡/权限：使用 `--no-play --save out.mp3`，生成后用其他环境播放。
+
+## Speech 识别（WS ASR，无 SDK）
+- 功能：`main_speech.py` 直接走 WebSocket Conversation STT，先把输入音频转码为 16k/mono PCM WAV 再发送，收到 `speech.phrase` 自动关闭连接，结果写入 `out.txt`。
+- 依赖：同上 Python 依赖，额外需要 `ffmpeg`（用于转码输入音频）。
+- 基本用法：
+   ```bash
+   # 先准备 config.yaml（同上，需 subscription_key 或 auth_token；语言可配 recognition_language）
+   source .venv/bin/activate
+   python main_speech.py --audio out.mp3 --out out.txt --debug
+   ```
+   - `--audio`：任意可被 ffmpeg 解码的音频；脚本自动转成 16k WAV 再发。
+   - `--out`：转写输出文件。
+   - `--debug`：打印 WS 报文路径与头部，便于排查。
+- 行为说明：
+   - 发送顺序：`speech.config`（含 audio/wav） -> 分片音频（带 2 字节头长前缀） -> `audio.end`。
+   - 接收：`speech.hypothesis` 为中间结果；`speech.phrase` 为最终结果并触发关闭；`turn.end` 视服务返回情况可能提前/随后到达。
+   - 若收到多条 `speech.phrase`，仅由服务端决定（多段结果）；客户端在首个 `speech.phrase` 即关闭连接。
